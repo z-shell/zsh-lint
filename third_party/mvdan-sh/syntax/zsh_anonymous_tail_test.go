@@ -44,3 +44,29 @@ func TestZshAnonymousBraceTailOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestZshAnonymousBraceDescriptorRedirect(t *testing.T) {
+	p := NewParser(Variant(LangZsh), KeepComments(true))
+	for _, source := range []string{
+		"() { :; } {fd}>f\n",
+		"function { :; } {fd}>f\n",
+		"() { :; } {fd}<f\n",
+		"() { :; } {fd}>>f\n",
+		"f() { () { :; } {fd}>f; }\n",
+		"{ :; } {fd}>f\n",
+	} {
+		f, err := p.Parse(iotest.OneByteReader(strings.NewReader(source)), "redir.zsh")
+		if err != nil {
+			t.Errorf("%q: %v", source, err)
+			continue
+		}
+		var out bytes.Buffer
+		if err := NewPrinter().Print(&out, f); err != nil {
+			t.Errorf("%q: print: %v", source, err)
+			continue
+		}
+		if _, err := p.Parse(iotest.OneByteReader(strings.NewReader(out.String())), "roundtrip.zsh"); err != nil {
+			t.Errorf("%q: printed %q: %v", source, out.String(), err)
+		}
+	}
+}

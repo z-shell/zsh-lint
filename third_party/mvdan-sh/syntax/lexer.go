@@ -1387,7 +1387,7 @@ loop:
 		switch r {
 		case '{':
 			if p.lang.in(LangZsh) && p.zshCommandWord() {
-				if len(p.litBs) == 1 && p.zshWordBraces == 0 && !p.zshAssignValue && p.zshCmdPos && !p.zshWordsOnly && (p.quote != unquotedWordCont || p.spaced) {
+				if len(p.litBs) == 1 && p.zshWordBraces == 0 && !p.zshAssignValue && p.zshCmdPos && !p.zshWordsOnly && (p.quote != unquotedWordCont || p.spaced) && !p.zshLitRedirBrace() {
 					// Zsh's gettokstr returns a command-position `{`
 					// immediately, before reading the following command.
 					p.rune()
@@ -1489,6 +1489,49 @@ loop:
 		// leaves the literal word `a}` followed by its closer.
 		p.tok = rightBrace
 	}
+}
+
+// zshLitRedirBrace reports whether a `{` at the start of a literal begins a
+// braced-descriptor redirection `{name}<`, `{name}>` (not process substitution),
+// which Zsh keeps whole even in command position (e.g. `() { :; } {fd}>f`).
+func (p *Parser) zshLitRedirBrace() bool {
+	peekAt := func(i int) (byte, bool) {
+		if i >= len(p.readBuf) {
+			return 0, false
+		}
+		for int(p.bsp)+i >= len(p.bs) {
+			if p.fill() == 0 {
+				return 0, false
+			}
+		}
+		return p.bs[int(p.bsp)+i], true
+	}
+	b, ok := peekAt(0)
+	if !ok || (!asciiLetter(b) && b != '_') {
+		return false
+	}
+	i := 1
+	for {
+		b, ok = peekAt(i)
+		if !ok {
+			return false
+		}
+		if b == '}' {
+			break
+		}
+		if !asciiLetter(b) && !asciiDigit(b) && b != '_' {
+			return false
+		}
+		i++
+	}
+	next, ok := peekAt(i + 1)
+	if !ok || (next != '<' && next != '>') {
+		return false
+	}
+	if after, ok := peekAt(i + 2); ok && after == '(' {
+		return false
+	}
+	return true
 }
 
 func (p *Parser) zshCommandWord() bool {
