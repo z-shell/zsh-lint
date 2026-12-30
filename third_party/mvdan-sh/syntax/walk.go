@@ -151,7 +151,11 @@ func Walk(node Node, f func(Node) bool) {
 		if node.Post {
 			Walk(node.X, f)
 		}
-		Walk(node.Format, f)
+		if node.DynamicFormat != nil {
+			Walk(node.DynamicFormat, f)
+		} else {
+			Walk(node.Format, f)
+		}
 		if !node.Post && node.X != nil {
 			Walk(node.X, f)
 		}

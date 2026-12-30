@@ -890,10 +890,13 @@ func (d *DynamicArithm) End() Pos { return d.Items[len(d.Items)-1].End() }
 
 // OutputBaseArithm retains a Zsh output format directive such as [##16].
 // It changes the output format without adding an arithmetic operation.
+// Format holds a literal directive. For a shell expansion like [$fmt],
+// DynamicFormat holds the word instead, preserving its typed children.
 // Post places the directive after X; X may be nil for a directive alone.
 type OutputBaseArithm struct {
 	Lbrack, Rbrack Pos
 	Format         *Lit
+	DynamicFormat  *Word
 	Post           bool
 	X              ArithmExpr
 }

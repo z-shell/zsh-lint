@@ -10,6 +10,15 @@ import (
 // These fork-local rows share upstream's tree, print, printer-option, native
 // confirmation and fuzz-seed checks. Keep focused position and state tests too.
 var zshFileTests = []fileTestCase{
+	// Zsh arithmetic operands and dynamic output formats (#673, #676, #629).
+	// https://zsh.sourceforge.io/Doc/Release/Arithmetic-Evaluation.html#Arithmetic-Evaluation
+	fileTest([]string{"((.5))"}, langFile(arithmCmd(litWord(".5")), LangZsh)),
+	fileTest([]string{"((.$x))"}, langFile(arithmCmd(word(lit("."), litParamExp("x"))), LangZsh)),
+	fileTest([]string{"((?))"}, langFile(arithmCmd(litWord("?")), LangZsh)),
+	fileTest(
+		[]string{"(([$fmt]255))"},
+		langFile(arithmCmd(&OutputBaseArithm{DynamicFormat: word(litParamExp("fmt")), X: litWord("255")}), LangZsh),
+	),
 	// Anonymous invocations own their operator tails, rather than storing
 	// them as part of the function body (#279).
 	// https://zsh.sourceforge.io/Doc/Release/Functions.html#Anonymous-Functions

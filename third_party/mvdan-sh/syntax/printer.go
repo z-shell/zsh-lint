@@ -1185,7 +1185,11 @@ func (p *Printer) arithmExprRecurse(expr ArithmExpr, compact, spacePlusMinus boo
 			p.space() // a glued name[#...] is a subscript in Zsh
 		}
 		p.w.WriteByte('[')
-		p.w.WriteString(expr.Format.Value)
+		if expr.DynamicFormat != nil {
+			p.word(expr.DynamicFormat)
+		} else {
+			p.w.WriteString(expr.Format.Value)
+		}
 		p.w.WriteByte(']')
 		if !expr.Post && expr.X != nil {
 			p.arithmExprRecurse(expr.X, compact, false)

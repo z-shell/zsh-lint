@@ -120,7 +120,7 @@ func TestZshArithmeticFormatPositionsAndSubscripts(t *testing.T) {
 	}
 }
 
-func TestZshArithmeticFormatExpansionsRemainUnsupported(t *testing.T) {
+func TestZshMixedArithmeticFormatsRemainUnsupported(t *testing.T) {
 	// These native-valid forms need typed expansion children before acceptance.
 	for _, src := range []string{"print $(( [#$base] 255 ))", "print $(( [#$(print 16)] 255 ))", "print $(( [#`print 16`] 255 ))"} {
 		_, err := NewParser(Variant(LangZsh)).Parse(strings.NewReader(src), "")
@@ -145,5 +145,56 @@ func TestZshArithmeticCharacterKeepsFollowingOperator(t *testing.T) {
 		if !ok || !char.Literal || char.Value.Lit() != literal || char.End().Offset() != uint(5+len(literal)) {
 			t.Fatalf("literal character boundary changed: %s: %+v", src, char)
 		}
+	}
+}
+
+func TestZshExpandedArithmeticOperands(t *testing.T) {
+	p := NewParser(Variant(LangZsh))
+	for _, src := range []string{
+		"(( . ))", "(( .a.b ))", "(( 1 ? 2 ))", "(( 1 ? : 3 ))",
+		"(( [foo] 255 ))", "(( [$fmt 255 ))", "(( [$?] 255 ))", "(( [$(print] 255 ))",
+	} {
+		if _, err := p.Parse(strings.NewReader(src), ""); err == nil {
+			t.Errorf("accepted malformed arithmetic: %s", src)
+		}
+	}
+	for _, lang := range []LangVariant{LangBash, LangBats, LangMirBSDKorn} {
+		for _, src := range []string{"(( .5 ))", "(( ? ))", "(( [$fmt] 255 ))"} {
+			if _, err := NewParser(Variant(lang)).Parse(strings.NewReader(src), ""); err == nil {
+				t.Errorf("%s accepted %s", lang, src)
+			}
+		}
+	}
+
+	for _, expr := range []string{
+		`[$fmt] 255`, `[$(print -r -- "#16")] 255`, `[${formats[1]}] 255`, `255 [$fmt]`, "[`print '#16'`] 255",
+	} {
+		x, err := p.Arithmetic(strings.NewReader(expr))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := x.(*OutputBaseArithm)
+		if b.Format != nil || b.DynamicFormat == nil || b.Post != strings.HasPrefix(expr, "255") ||
+			b.Lbrack.Offset() != uint(strings.IndexByte(expr, '[')) || b.Rbrack.Offset() != uint(strings.LastIndexByte(expr, ']')) {
+			t.Fatalf("%s: format or positions lost: %+v", expr, b)
+		}
+		seen := 0
+		Walk(b, func(n Node) bool {
+			switch n.(type) {
+			case *ParamExp, *CmdSubst:
+				seen++
+			}
+			return true
+		})
+		if seen != 1 {
+			t.Fatalf("%s: walked %d expansions", expr, seen)
+		}
+	}
+	indexed, err := p.Arithmetic(strings.NewReader("items[$index]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if indexed.(*Word).Parts[0].(*ParamExp).Index == nil {
+		t.Fatal("glued array subscript became an output format")
 	}
 }
