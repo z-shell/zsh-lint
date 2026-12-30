@@ -1196,6 +1196,14 @@ func (p *Parser) arithmToken(r rune) token {
 		p.rune()
 		return hash
 	case '.':
+		// A leading decimal point belongs to the word, including when
+		// the fractional digits come from an expansion (#673).
+		if p.zshExpandedArithm() {
+			if next := p.peek(); asciiDigit(next) || next == '$' || next == '`' {
+				p.advanceLitOther(r)
+				return p.tok
+			}
+		}
 		p.rune()
 		return period
 	}

@@ -116,3 +116,32 @@ func TestArithmeticFormatAfterPostfixTree(t *testing.T) {
 		}
 	}
 }
+
+func TestZshArithmeticOperandForms(t *testing.T) {
+	for _, expr := range []string{
+		".5", "2 * .$x", "LINES * .${ri%%%}", "?", "? + 1", "? ? .5 : 0",
+		"[$fmt] 255", `[$(print -r -- "#16")] 255`, `[$fmt2] "$base#$old" + delta`,
+	} {
+		t.Run(expr, func(t *testing.T) {
+			src := "print $(( " + expr + " ))\nprint after\n"
+			ResetStats()
+			f, err := Parse(strings.NewReader(src), "arithmetic.zsh")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ReadStats(); got != (Stats{TreeParses: 1}) {
+				t.Fatalf("unexpected parser retries: %+v", got)
+			}
+			if got := f.AST().Stmts[1].Pos().Offset(); got != uint(strings.Index(src, "print after")) {
+				t.Fatalf("next command starts at %d", got)
+			}
+			var encoded bytes.Buffer
+			if err := typedjson.Encode(&encoded, f.AST()); err != nil {
+				t.Fatal(err)
+			}
+			if decoded, err := typedjson.Decode(&encoded); err != nil || !reflect.DeepEqual(decoded, f.AST()) {
+				t.Fatalf("arithmetic tree lost in typed JSON: %v", err)
+			}
+		})
+	}
+}

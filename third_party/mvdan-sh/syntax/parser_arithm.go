@@ -346,6 +346,14 @@ func (p *Parser) arithmExprValue(compact bool) ArithmExpr {
 			p.checkLang(pe.Lparen, LangZsh, "subscript flags")
 		}
 		x = pe
+	case quest:
+		// Only an operand position can name the last status (#676).
+		// After a value, arithmExprTernary still owns the operator.
+		if !p.zshExpandedArithm() {
+			return nil
+		}
+		x = p.wordOne(p.lit(p.pos, "?"))
+		p.next()
 	case leftBrack:
 		if p.zshArithmFormat() {
 			b := p.outputBaseArithm()
@@ -541,11 +549,23 @@ func (p *Parser) isArithName(x ArithmExpr) bool {
 }
 
 func (p *Parser) zshArithmFormat() bool {
-	return p.zshExpandedArithm() && p.tok == leftBrack && p.r == '#'
+	return p.zshExpandedArithm() && p.tok == leftBrack && (p.r == '#' || p.r == '$' || p.r == '`')
 }
 
 func (p *Parser) outputBaseArithm() *OutputBaseArithm {
 	b := &OutputBaseArithm{Lbrack: p.pos}
+	if p.r != '#' {
+		// Zsh expands the whole format before looking for its # (#629).
+		// Parse the word so nested brackets and commands keep their owners.
+		p.next()
+		b.DynamicFormat = p.getWord()
+		if b.DynamicFormat == nil || !expansionPart(b.DynamicFormat.Parts[0]) {
+			p.posErr(b.Lbrack, "expected an expansion in arithmetic output format")
+			return b
+		}
+		b.Rbrack = p.matched(b.Lbrack, leftBrack, rightBrack)
+		return b
+	}
 	pos := p.nextPos()
 	for p.newLit(p.r); p.r != ']' && p.r != runeEOF; p.rune() {
 		if p.r == '$' || p.r == '`' {
